@@ -13,6 +13,10 @@ CHAT_IDS = [
     "-1003986838980",
 ]
 
+additional_chat_id = os.getenv("TELEGRAM_RENT_TROJMIASTO_CHAT_ID", "").strip()
+if additional_chat_id and additional_chat_id not in CHAT_IDS:
+    CHAT_IDS.append(additional_chat_id)
+
 MESSAGE = """Dziękujemy za dzisiejszy dzień! 💛
 
 Wasza energia, zaangażowanie i każda aktywność naprawdę robią różnicę 💪✨

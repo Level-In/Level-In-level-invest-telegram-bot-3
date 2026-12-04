@@ -19,3 +19,4 @@ jobs:
       - run: python send_message.py
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_RENT_TROJMIASTO_CHAT_ID: ${{ secrets.TELEGRAM_RENT_TROJMIASTO_CHAT_ID }}
