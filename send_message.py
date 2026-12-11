@@ -1,5 +1,5 @@
 import os
-import sys
+from enum import Enum
 
 import requests
 
@@ -28,47 +28,65 @@ Przypominamy o aktualizacji aktywności do godziny 20:00 ⏰📲
 
 Trzymamy tempo i działamy dalej! 🚀"""
 
-def send_message(chat_id: str) -> bool:
+class Delivery(Enum):
+    CONFIRMED = "potwierdzono"
+    REJECTED = "odrzucono"
+    UNKNOWN = "nieustalone"
+
+
+def send_message(session: requests.Session, chat_id: str, position: int) -> Delivery:
     try:
-        response = requests.post(
+        response = session.post(
             f"https://api.telegram.org/bot{TOKEN}/sendMessage",
             data={"chat_id": chat_id, "text": MESSAGE},
             timeout=20,
+            allow_redirects=False,
         )
     except requests.RequestException as error:
-        # Treść wyjątku może zawierać adres URL z tokenem bota.
-        print(f"Błąd połączenia dla {chat_id}: {type(error).__name__}")
-        return False
+        print(f"Grupa {position}: doręczenie nieustalone ({type(error).__name__})")
+        return Delivery.UNKNOWN
 
     try:
         payload = response.json()
     except ValueError:
-        print(f"Nieprawidłowa odpowiedź Telegram dla {chat_id}: HTTP {response.status_code}")
-        return False
+        payload = None
 
-    if response.ok and isinstance(payload, dict) and payload.get("ok") is True:
-        print(f"Wysłano do {chat_id}")
-        return True
+    if isinstance(payload, dict):
+        if response.ok and payload.get("ok") is True:
+            result = payload.get("result")
+            message_id = result.get("message_id") if isinstance(result, dict) else None
+            if type(message_id) is int and message_id > 0:
+                print(f"Grupa {position}: potwierdzono wysyłkę (message_id={message_id})")
+                return Delivery.CONFIRMED
 
-    print(f"Błąd wysyłki do {chat_id}: HTTP {response.status_code}")
-    return False
+        if 400 <= response.status_code < 500 and payload.get("ok") is False:
+            print(f"Grupa {position}: Telegram odrzucił żądanie (HTTP {response.status_code})")
+            return Delivery.REJECTED
+
+    print(f"Grupa {position}: doręczenie nieustalone (HTTP {response.status_code})")
+    return Delivery.UNKNOWN
 
 
-def main() -> None:
+def main() -> int:
     if not TOKEN:
         print("Brak zmiennej środowiskowej TELEGRAM_TOKEN")
-        sys.exit(1)
+        return 1
 
-    success_count = 0
-    for chat_id in CHAT_IDS:
-        if send_message(chat_id):
-            success_count += 1
+    results = []
+    # Requests does not retry POST by default. Keep each destination to one call.
+    with requests.Session() as session:
+        for position, chat_id in enumerate(CHAT_IDS, start=1):
+            results.append(send_message(session, chat_id, position))
 
-    print(f"Wysłano wiadomość do {success_count}/{len(CHAT_IDS)} grup.")
-    if success_count != len(CHAT_IDS):
-        sys.exit(1)
+    confirmed = results.count(Delivery.CONFIRMED)
+    rejected = results.count(Delivery.REJECTED)
+    unknown = results.count(Delivery.UNKNOWN)
+    print(
+        f"Wysłano wiadomość do {confirmed}/{len(CHAT_IDS)} grup. "
+        f"Odrzucone: {rejected}. Doręczenia nieustalone: {unknown}."
+    )
+    return int(confirmed != len(CHAT_IDS))
 
 
 if __name__ == "__main__":
-    main()
-
+    raise SystemExit(main())
